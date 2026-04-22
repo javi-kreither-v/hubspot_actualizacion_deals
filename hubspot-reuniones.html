@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Registrar reunión — HubSpot</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f5f3; color: #1a1a18; min-height: 100vh; padding: 2rem 1rem; }
+  .container { max-width: 660px; margin: 0 auto; }
+  h1 { font-size: 20px; font-weight: 500; margin-bottom: 1.5rem; }
+  .step { display: none; }
+  .step.active { display: block; }
+  .section-title { font-size: 11px; font-weight: 500; color: #888; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 0.75rem; }
+  .card { background: #fff; border: 0.5px solid #ddd; border-radius: 12px; padding: 1.25rem; margin-bottom: 1rem; }
+  label { font-size: 13px; color: #666; display: block; margin-bottom: 4px; }
+  input, textarea, select {
+    width: 100%; font-family: inherit; font-size: 14px; color: #1a1a18;
+    background: #fff; border: 0.5px solid #ccc; border-radius: 8px;
+    padding: 8px 10px; margin-bottom: 12px;
+  }
+  input:focus, textarea:focus, select:focus { outline: none; border-color: #888; }
+  textarea { resize: vertical; line-height: 1.6; }
+  .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 8px 18px; font-size: 14px; font-weight: 500; font-family: inherit;
+    border: 0.5px solid #ccc; border-radius: 8px;
+    background: transparent; color: #1a1a18; cursor: pointer; transition: background 0.15s;
+  }
+  .btn:hover { background: #f0f0ee; }
+  .btn-primary { background: #1a1a18; color: #fff; border-color: #1a1a18; }
+  .btn-primary:hover { background: #333; }
+  .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-row { display: flex; gap: 8px; align-items: center; margin-top: 1rem; flex-wrap: wrap; }
+  .status { font-size: 13px; padding: 8px 12px; border-radius: 8px; margin-top: 0.75rem; }
+  .status.loading { background: #f5f5f3; color: #888; }
+  .status.success { background: #eaf3de; color: #3b6d11; }
+  .status.error { background: #fcebeb; color: #a32d2d; }
+  .result-item { display: flex; align-items: flex-start; gap: 8px; padding: 8px 0; border-bottom: 0.5px solid #eee; font-size: 13px; }
+  .result-item:last-child { border-bottom: none; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; margin-top: 4px; }
+  .dot.ok { background: #639922; }
+  .dot.err { background: #e24b4a; }
+  .dot.warn { background: #ba7517; }
+  .search-result { font-size: 13px; padding: 6px 10px; border-radius: 8px; background: #f5f5f3; color: #666; margin-bottom: 8px; }
+  .search-result strong { color: #1a1a18; }
+  .token-note { font-size: 12px; color: #aaa; margin-top: -8px; margin-bottom: 12px; }
+  .tab-nav { display: flex; gap: 4px; margin-bottom: 1.25rem; border-bottom: 0.5px solid #ddd; }
+  .tab { padding: 6px 14px; font-size: 13px; font-weight: 500; cursor: pointer; color: #888; border-bottom: 2px solid transparent; margin-bottom: -0.5px; background: none; border-top: none; border-left: none; border-right: none; font-family: inherit; }
+  .tab.active { color: #1a1a18; border-bottom-color: #1a1a18; }
+  @media (max-width: 500px) { .field-row { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Registrar reunión en HubSpot</h1>
+
+  <div id="step-token" class="step active">
+    <div class="card">
+      <p class="section-title">Configuración inicial</p>
+      <label>Token de aplicación privada (pat-...)</label>
+      <input type="password" id="token-input" placeholder="pat-na1-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+      <p class="token-note">Solo se usa en tu navegador. No se envía a ningún servidor externo.</p>
+      <div class="btn-row">
+        <button class="btn btn-primary" onclick="validateToken()">Verificar y continuar</button>
+        <span id="token-status" style="font-size:13px; color:#888;"></span>
+      </div>
+    </div>
+  </div>
+
+  <div id="step-form" class="step">
+    <div class="tab-nav">
+      <button class="tab active" onclick="switchTab('write', this)">Escribir resumen</button>
+      <button class="tab" onclick="switchTab('search', this)">Buscar en HubSpot</button>
+    </div>
+
+    <div id="tab-write">
+      <div class="card">
+        <p class="section-title">Datos de la reunión</p>
+        <div class="field-row">
+          <div>
+            <label>Nombre del contacto</label>
+            <input type="text" id="contact-name" placeholder="Ej: María González" oninput="searchContactDebounced()" />
+            <div id="contact-hint" class="search-result" style="display:none"></div>
+          </div>
+          <div>
+            <label>Empresa</label>
+            <input type="text" id="company-name" placeholder="Ej: Acme Corp" />
+          </div>
+        </div>
+        <label>Nombre del deal / oportunidad</label>
+        <input type="text" id="deal-name" placeholder="Ej: Proyecto ERP 2025" oninput="searchDealDebounced()" />
+        <div id="deal-hint" class="search-result" style="display:none"></div>
+        <div class="field-row">
+          <div>
+            <label>Tipo de reunión</label>
+            <select id="meeting-type">
+              <option value="Reunión">Reunión</option>
+              <option value="Llamada">Llamada</option>
+              <option value="Demo">Demo</option>
+              <option value="Seguimiento">Seguimiento</option>
+            </select>
+          </div>
+          <div>
+            <label>Fecha</label>
+            <input type="date" id="meeting-date" />
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <p class="section-title">Resumen de la reunión</p>
+        <label>¿Qué se conversó?</label>
+        <textarea id="summary" rows="4" placeholder="Describir los temas principales discutidos..."></textarea>
+        <label>Acuerdos y próximos pasos</label>
+        <textarea id="next-steps" rows="3" placeholder="Ej: Enviar propuesta antes del viernes. Agendar demo técnica."></textarea>
+        <label>Notas adicionales</label>
+        <textarea id="notes" rows="2" placeholder="Cualquier información relevante adicional..."></textarea>
+      </div>
+
+      <div class="card">
+        <p class="section-title">Tarea de seguimiento</p>
+        <div class="field-row">
+          <div>
+            <label>Descripción de la tarea</label>
+            <input type="text" id="task-title" placeholder="Ej: Enviar propuesta comercial" />
+          </div>
+          <div>
+            <label>Fecha límite</label>
+            <input type="date" id="task-due" />
+          </div>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn-primary" id="btn-register" onclick="registerAll()">Registrar en HubSpot</button>
+        <button class="btn" onclick="resetToken()">Cambiar token</button>
+      </div>
+      <div id="register-status"></div>
+      <div id="register-results" style="margin-top:1rem;"></div>
+    </div>
+
+    <div id="tab-search" style="display:none">
+      <div class="card">
+        <p class="section-title">Buscar contacto</p>
+        <input type="text" id="search-contact-input" placeholder="Nombre o email..." />
+        <button class="btn" onclick="searchContactManual()">Buscar</button>
+        <div id="search-contact-results" style="margin-top:0.75rem;"></div>
+      </div>
+      <div class="card">
+        <p class="section-title">Buscar deal</p>
+        <input type="text" id="search-deal-input" placeholder="Nombre del deal..." />
+        <button class="btn" onclick="searchDealManual()">Buscar</button>
+        <div id="search-deal-results" style="margin-top:0.75rem;"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let TOKEN = '';
+let foundContactId = null;
+let foundDealId = null;
+let debounceTimer = null;
+
+const today = new Date().toISOString().split('T')[0];
+document.getElementById('meeting-date').value = today;
+document.getElementById('task-due').value = today;
+
+function switchTab(tab, el) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('tab-write').style.display = tab === 'write' ? 'block' : 'none';
+  document.getElementById('tab-search').style.display = tab === 'search' ? 'block' : 'none';
+}
+
+async function hs(path, method = 'GET', body = null) {
+  const opts = {
+    method,
+    headers: { 'Authorization': 'Bearer ' + TOKEN, 'Content-Type': 'application/json' }
+  };
+  if (body) opts.body = JSON.stringify(body);
+  const r = await fetch('https://api.hubapi.com' + path, opts);
+  return r.json();
+}
+
+async function validateToken() {
+  const t = document.getElementById('token-input').value.trim();
+  if (!t) return;
+  const status = document.getElementById('token-status');
+  status.textContent = 'Verificando...';
+  TOKEN = t;
+  try {
+    const r = await hs('/crm/v3/objects/contacts?limit=1');
+    if (r.results !== undefined) {
+      document.getElementById('step-token').classList.remove('active');
+      document.getElementById('step-form').classList.add('active');
+    } else {
+      status.textContent = 'Token inválido. Verifica que sea correcto.';
+      TOKEN = '';
+    }
+  } catch(e) {
+    status.textContent = 'Error de conexión.';
+    TOKEN = '';
+  }
+}
+
+function resetToken() {
+  TOKEN = '';
+  document.getElementById('step-form').classList.remove('active');
+  document.getElementById('step-token').classList.add('active');
+  document.getElementById('token-input').value = '';
+  document.getElementById('token-status').textContent = '';
+}
+
+function searchContactDebounced() {
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(async () => {
+    const q = document.getElementById('contact-name').value.trim();
+    if (q.length < 2) { document.getElementById('contact-hint').style.display = 'none'; return; }
+    const r = await hs('/crm/v3/objects/contacts/search', 'POST', {
+      filterGroups: [{ filters: [{ propertyName: 'firstname', operator: 'CONTAINS_TOKEN', value: q }] }],
+      properties: ['firstname', 'lastname', 'email', 'company'], limit: 3
+    });
+    const hint = document.getElementById('contact-hint');
+    if (r.results && r.results.length > 0) {
+      const c = r.results[0];
+      foundContactId = c.id;
+      const name = (c.properties.firstname || '') + ' ' + (c.properties.lastname || '');
+      hint.innerHTML = 'Encontrado: <strong>' + name.trim() + '</strong> — ' + (c.properties.email || 'sin email') + ' (ID: ' + c.id + ')';
+      hint.style.display = 'block';
+      if (c.properties.company && !document.getElementById('company-name').value) {
+        document.getElementById('company-name').value = c.properties.company;
+      }
+    } else {
+      foundContactId = null;
+      hint.innerHTML = 'No encontrado en HubSpot';
+      hint.style.display = 'block';
+    }
+  }, 500);
+}
+
+function searchDealDebounced() {
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(async () => {
+    const q = document.getElementById('deal-name').value.trim();
+    if (q.length < 2) { document.getElementById('deal-hint').style.display = 'none'; return; }
+    const r = await hs('/crm/v3/objects/deals/search', 'POST', {
+      filterGroups: [{ filters: [{ propertyName: 'dealname', operator: 'CONTAINS_TOKEN', value: q }] }],
+      properties: ['dealname', 'dealstage', 'amount'], limit: 3
+    });
+    const hint = document.getElementById('deal-hint');
+    if (r.results && r.results.length > 0) {
+      const d = r.results[0];
+      foundDealId = d.id;
+      hint.innerHTML = 'Encontrado: <strong>' + d.properties.dealname + '</strong> — Etapa: ' + (d.properties.dealstage || 'N/A') + ' (ID: ' + d.id + ')';
+      hint.style.display = 'block';
+    } else {
+      foundDealId = null;
+      hint.innerHTML = 'Deal no encontrado en HubSpot';
+      hint.style.display = 'block';
+    }
+  }, 500);
+}
+
+async function searchContactManual() {
+  const q = document.getElementById('search-contact-input').value.trim();
+  if (!q) return;
+  const r = await hs('/crm/v3/objects/contacts/search', 'POST', {
+    filterGroups: [{ filters: [{ propertyName: 'firstname', operator: 'CONTAINS_TOKEN', value: q }] }],
+    properties: ['firstname', 'lastname', 'email', 'phone', 'company'], limit: 5
+  });
+  const el = document.getElementById('search-contact-results');
+  if (!r.results || r.results.length === 0) { el.innerHTML = '<p style="font-size:13px;color:#888">Sin resultados</p>'; return; }
+  el.innerHTML = r.results.map(c => {
+    const name = ((c.properties.firstname || '') + ' ' + (c.properties.lastname || '')).trim();
+    return '<div class="search-result"><strong>' + name + '</strong> — ' + (c.properties.email || '') + ' — ' + (c.properties.company || '') + '</div>';
+  }).join('');
+}
+
+async function searchDealManual() {
+  const q = document.getElementById('search-deal-input').value.trim();
+  if (!q) return;
+  const r = await hs('/crm/v3/objects/deals/search', 'POST', {
+    filterGroups: [{ filters: [{ propertyName: 'dealname', operator: 'CONTAINS_TOKEN', value: q }] }],
+    properties: ['dealname', 'dealstage', 'amount'], limit: 5
+  });
+  const el = document.getElementById('search-deal-results');
+  if (!r.results || r.results.length === 0) { el.innerHTML = '<p style="font-size:13px;color:#888">Sin resultados</p>'; return; }
+  el.innerHTML = r.results.map(d => '<div class="search-result"><strong>' + d.properties.dealname + '</strong> — Etapa: ' + (d.properties.dealstage || 'N/A') + ' — Monto: ' + (d.properties.amount || 'N/A') + '</div>').join('');
+}
+
+async function registerAll() {
+  const btn = document.getElementById('btn-register');
+  btn.disabled = true;
+  const statusEl = document.getElementById('register-status');
+  const resultsEl = document.getElementById('register-results');
+  statusEl.innerHTML = '<div class="status loading">Registrando en HubSpot...</div>';
+  resultsEl.innerHTML = '';
+
+  const contactName = document.getElementById('contact-name').value.trim();
+  const companyName = document.getElementById('company-name').value.trim();
+  const dealName = document.getElementById('deal-name').value.trim();
+  const meetingType = document.getElementById('meeting-type').value;
+  const meetingDate = document.getElementById('meeting-date').value;
+  const summary = document.getElementById('summary').value.trim();
+  const nextSteps = document.getElementById('next-steps').value.trim();
+  const notes = document.getElementById('notes').value.trim();
+  const taskTitle = document.getElementById('task-title').value.trim();
+  const taskDue = document.getElementById('task-due').value;
+
+  const noteBody = '📅 ' + meetingDate + ' — ' + meetingType + '\n👤 ' + contactName + ' — ' + companyName + '\n💼 ' + dealName + '\n\n📝 Resumen:\n' + summary + '\n\n✅ Próximos pasos:\n' + nextSteps + '\n\n🗒️ Notas:\n' + notes;
+  const results = [];
+
+  try {
+    if (!foundContactId && contactName) {
+      const sr = await hs('/crm/v3/objects/contacts/search', 'POST', {
+        filterGroups: [{ filters: [{ propertyName: 'firstname', operator: 'CONTAINS_TOKEN', value: contactName.split(' ')[0] }] }],
+        properties: ['firstname', 'lastname', 'email'], limit: 1
+      });
+      if (sr.results && sr.results.length > 0) foundContactId = sr.results[0].id;
+    }
+    if (!foundDealId && dealName) {
+      const dr = await hs('/crm/v3/objects/deals/search', 'POST', {
+        filterGroups: [{ filters: [{ propertyName: 'dealname', operator: 'CONTAINS_TOKEN', value: dealName }] }],
+        properties: ['dealname'], limit: 1
+      });
+      if (dr.results && dr.results.length > 0) foundDealId = dr.results[0].id;
+    }
+
+    const notePayload = {
+      properties: {
+        hs_note_body: noteBody,
+        hs_timestamp: new Date(meetingDate).getTime().toString()
+      }
+    };
+    if (foundContactId) {
+      notePayload.associations = [{ to: { id: foundContactId }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 202 }] }];
+    }
+    const noteR = await hs('/crm/v3/objects/notes', 'POST', notePayload);
+    results.push({ ok: !noteR.status, label: 'Nota creada', detail: noteR.id ? 'ID: ' + noteR.id : noteR.message });
+
+    if (foundContactId && noteR.id) {
+      await hs('/crm/v3/objects/notes/' + noteR.id + '/associations/contacts/' + foundContactId + '/202', 'PUT');
+      results.push({ ok: true, label: 'Nota asociada al contacto', detail: contactName });
+    } else if (!foundContactId) {
+      results.push({ ok: false, warn: true, label: 'Contacto no encontrado', detail: 'La nota se creó sin asociar al contacto' });
+    }
+
+    if (foundDealId && noteR.id) {
+      await hs('/crm/v3/objects/notes/' + noteR.id + '/associations/deals/' + foundDealId + '/214', 'PUT');
+      results.push({ ok: true, label: 'Nota asociada al deal', detail: dealName });
+      if (nextSteps) {
+        const dealUpdate = await hs('/crm/v3/objects/deals/' + foundDealId, 'PATCH', { properties: { description: nextSteps } });
+        results.push({ ok: !dealUpdate.status, label: 'Deal actualizado con próximos pasos', detail: dealName });
+      }
+    } else if (!foundDealId) {
+      results.push({ ok: false, warn: true, label: 'Deal no encontrado', detail: 'La nota se creó sin asociar al deal' });
+    }
+
+    if (taskTitle) {
+      const taskPayload = {
+        properties: {
+          hs_task_subject: taskTitle,
+          hs_task_body: 'Seguimiento de reunión: ' + contactName + ' — ' + dealName,
+          hs_task_status: 'NOT_STARTED',
+          hs_timestamp: new Date(taskDue || today).getTime().toString()
+        }
+      };
+      if (foundContactId) {
+        taskPayload.associations = [{ to: { id: foundContactId }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 204 }] }];
+      }
+      const taskR = await hs('/crm/v3/objects/tasks', 'POST', taskPayload);
+      results.push({ ok: !taskR.status, label: 'Tarea de seguimiento creada', detail: taskR.id ? 'ID: ' + taskR.id : taskR.message });
+    }
+
+    statusEl.innerHTML = '<div class="status success">¡Listo! Registrado en HubSpot correctamente.</div>';
+  } catch(e) {
+    statusEl.innerHTML = '<div class="status error">Error inesperado: ' + e.message + '</div>';
+  }
+
+  resultsEl.innerHTML = '<div class="card">' + results.map(r =>
+    '<div class="result-item"><div class="dot ' + (r.ok ? 'ok' : r.warn ? 'warn' : 'err') + '"></div><div><span style="font-weight:500">' + r.label + '</span>' + (r.detail ? ' — ' + r.detail : '') + '</div></div>'
+  ).join('') + '</div>';
+
+  btn.disabled = false;
+}
+</script>
+</body>
+</html>
